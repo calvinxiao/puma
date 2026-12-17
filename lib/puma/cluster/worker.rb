@@ -223,9 +223,27 @@ module Puma
 
       def trap_sigchld
         Signal.trap "SIGCHLD" do
-          wakeup! if @worker_pids.reject! do |p|
-            Process.wait(p, Process::WNOHANG) rescue true
+          reaped_any = false
+          loop do
+            begin
+              pid, = Process.wait2(-1, Process::WNOHANG)
+            rescue Errno::ECHILD
+              break
+            end
+            break unless pid
+
+            reaped_any = true
+            @worker_pids.delete(pid)
           end
+
+          removed = @worker_pids.reject! do |p|
+            Process.wait(p, Process::WNOHANG)
+            false
+          rescue Errno::ECHILD
+            true
+          end
+
+          wakeup! if reaped_any || removed
         end
       end
 
