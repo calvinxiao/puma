@@ -441,19 +441,30 @@ module Puma
                   end
                 end
 
-                io = begin
-                  sock.accept_nonblock
-                rescue IO::WaitReadable
-                  next
-                rescue Errno::EMFILE, Errno::ENFILE, Errno::ENOBUFS, Errno::ENOMEM => e
-                  accept_resource_error e
+                io = nil
+                accept_error = nil
+                pool.with_mutex do
+                  pool.wait_while_out_of_band_running
+                  begin
+                    io = sock.accept_nonblock
+                  rescue IO::WaitReadable
+                  rescue Errno::EMFILE, Errno::ENFILE, Errno::ENOBUFS, Errno::ENOMEM => e
+                    accept_error = e
+                  end
+
+                  if io
+                    drain += 1 if shutting_down?
+
+                    client = new_client(io, sock)
+                    client.send(addr_send_name, addr_value) if addr_value
+                    pool << client
+                  end
+                end
+                if accept_error
+                  accept_resource_error accept_error
                   next
                 end
-                drain += 1 if shutting_down?
-
-                client = new_client(io, sock)
-                client.send(addr_send_name, addr_value) if addr_value
-                pool << client
+                next unless io
               end
             end
           rescue IOError, Errno::EBADF
