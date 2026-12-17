@@ -624,8 +624,6 @@ module Puma
         # The ensure tries to close +client+ down
         requests > 0
       ensure
-        client.io_buffer.reset
-
         close_client_safely(client) if close_socket
       end
     end
