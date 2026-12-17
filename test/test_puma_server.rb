@@ -3079,6 +3079,68 @@ class TestPumaServer < PumaServerTestBase
     @server.binder.close_listeners if command == :begin_restart
   end
 
+  def test_pipelined_204_closes_when_shutdown_wins_before_response
+    entered = Queue.new
+    resume = Queue.new
+    result = Queue.new
+    server_run(min_threads: 2, max_threads: 2) { [204, {}, []] }
+    @server.define_singleton_method(:handle_request) do |*args|
+      entered << true
+      resume.pop
+      value = super(*args)
+      result << value
+      value
+    end
+
+    socket = new_socket
+    socket.write(GET_11 + GET_11)
+    Timeout.timeout(5) { entered.pop }
+
+    @server.instance_variable_set(:@status, :stop)
+    resume.close
+
+    assert_equal :close, Timeout.timeout(5) { result.pop }
+    response = Timeout.timeout(5) { socket.read }
+    @server.stop
+    assert @server.instance_variable_get(:@thread).join(5), "Server did not stop"
+    assert_equal ["204"], response.scan(/HTTP\/1\.1 (\d{3})/).flatten
+    assert_equal 1, @server.requests_count
+    assert_empty @log_writer.stderr.string
+  ensure
+    resume&.close
+    socket&.close
+  end
+
+  def test_pipelined_204_not_dispatched_after_shutdown_with_idle_thread
+    response_ready = Queue.new
+    resume = Queue.new
+    server_run(min_threads: 2, max_threads: 2) { [204, {}, []] }
+    @server.define_singleton_method(:handle_request) do |*args|
+      value = super(*args)
+      response_ready << value
+      resume.pop
+      value
+    end
+
+    socket = new_socket
+    socket.write(GET_11 + GET_11)
+    assert_equal :keep_alive, Timeout.timeout(5) { response_ready.pop }
+    Timeout.timeout(5) { sleep 0.001 until @pool.waiting > 0 }
+
+    @server.instance_variable_set(:@status, :stop)
+    resume.close
+
+    response = Timeout.timeout(5) { socket.read }
+    @server.stop
+    assert @server.instance_variable_get(:@thread).join(5), "Server did not stop"
+    assert_equal ["204"], response.scan(/HTTP\/1\.1 (\d{3})/).flatten
+    assert_equal 1, @server.requests_count
+    assert_empty @log_writer.stderr.string
+  ensure
+    resume&.close
+    socket&.close
+  end
+
   def test_run_stop_thread_safety
     100.times do
       thread = @server.run
