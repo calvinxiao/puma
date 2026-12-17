@@ -213,6 +213,7 @@ module Puma
         end
 
         if retired
+          @worker_write << "#{PIPE_MOLD_RETIRED}#{Process.pid}\n" rescue nil
           # Stay alive until stopped, so the workers this mold forked are
           # reaped and the master is woken as they exit.
           stop_read.read(1) until stopping

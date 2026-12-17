@@ -28,6 +28,8 @@ module Puma
       @pending_phased_restart = false
       @promoted_mold = nil
       @mold = nil
+      @pending_mold = nil
+      @retiring_mold = nil
       @retired_molds = []
       @mold_ready = false
       @mold_threshold_index = 0
@@ -558,6 +560,10 @@ module Puma
                 when PIPE_MOLD
                   activate_mold(w)
                   @next_check = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+                when PIPE_MOLD_RETIRED
+                  if mold_retired(w)
+                    @next_check = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+                  end
                 end
               else
                 log "! Out-of-sync worker list, no #{pid} worker"
@@ -634,6 +640,11 @@ module Puma
         clear_pending_workers
       end
       @retired_molds.reject! { |m| reap(m, reaped_children) }
+      if @retiring_mold && !@retired_molds.include?(@retiring_mold)
+        retired = @retiring_mold
+        mold_retired(retired) if @pending_mold
+        @retiring_mold = nil
+      end
 
       # Log unknown children
       reaped_children.each do |pid, status|
@@ -708,10 +719,28 @@ module Puma
       return unless mold == @promoted_mold
 
       log "- Mold (PID: #{mold.pid}) ready"
+      if @mold
+        @retiring_mold = @mold
+        @retiring_mold.retire!
+        @retired_molds << @retiring_mold
+        @mold = nil
+        @pending_mold = mold
+      else
+        @promoted_mold = nil
+        @mold = mold
+        @mold_ready = true
+      end
+    end
+
+    def mold_retired(mold)
+      return false unless mold == @retiring_mold && @pending_mold
+
       @promoted_mold = nil
-      retire_molds
-      @mold = mold
+      @mold = @pending_mold
+      @pending_mold = nil
+      @retiring_mold = nil
       @mold_ready = true
+      true
     end
 
     # A promoted mold has forked no workers, so it is stopped now. An active
@@ -722,6 +751,8 @@ module Puma
       @retired_molds.concat [@promoted_mold, @mold].compact
       @promoted_mold = nil
       @mold = nil
+      @pending_mold = nil
+      @retiring_mold = nil
     end
 
     # @version 5.0.0

@@ -310,6 +310,7 @@ module Puma
       PIPE_IDLE = "i"
       PIPE_NOT_IDLE = "n"
       PIPE_MOLD = "m"
+      PIPE_MOLD_RETIRED = "r"
     end
   end
 end
