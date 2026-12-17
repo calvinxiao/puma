@@ -254,7 +254,7 @@ module Puma
           fast_write_str socket, io_buffer.read_and_reset
 
           socket.flush
-          return status == 101 ? :close : (keep_alive ? :keep_alive : :close)
+          return status == 101 ? :close : (!shutting_down? && keep_alive ? :keep_alive : :close)
         end
       else
         if content_length

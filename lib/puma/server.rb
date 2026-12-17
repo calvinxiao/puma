@@ -597,7 +597,7 @@ module Puma
               # When Puma has spare threads, allow this one to be monopolized
               # Perf optimization for https://github.com/puma/puma/issues/3788
               if @thread_pool.waiting > 0
-                can_loop = true
+                can_loop = !shutting_down?
               else
                 @thread_pool.with_mutex do
                   unless shutting_down?
