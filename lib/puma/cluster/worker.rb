@@ -70,6 +70,7 @@ module Puma
         restart_server = Queue.new << true << false
 
         fork_worker = @options[:fork_worker] && index == 0
+        stopping = false
 
         if fork_worker
           restart_server.clear
@@ -82,8 +83,12 @@ module Puma
               if idx == -1 # stop server
                 if restart_server.length > 0
                   restart_server.clear
-                  @server.begin_restart(true)
-                  @config.run_hooks(:before_refork, nil, @log_writer, @hook_data)
+                  if stopping
+                    restart_server << false
+                  else
+                    @server.begin_restart(true)
+                    @config.run_hooks(:before_refork, nil, @log_writer, @hook_data)
+                  end
                 end
               elsif idx == -2 # refork cycle is done
                 @config.run_hooks(:after_refork, nil, @log_writer, @hook_data)
@@ -98,7 +103,6 @@ module Puma
         end
 
         mold = false
-        stopping = false
 
         if @options[:mold_worker]
           Signal.trap "SIGURG" do
