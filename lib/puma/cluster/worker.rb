@@ -77,8 +77,8 @@ module Puma
 
           Thread.new do
             Puma.set_thread_name "wrkr fork"
-            while (idx = @fork_pipe.gets)
-              idx = idx.to_i
+            while (line = @fork_pipe.gets)
+              idx = line.to_i
               if idx == -1 # stop server
                 if restart_server.length > 0
                   restart_server.clear
@@ -90,8 +90,9 @@ module Puma
               elsif idx == 0 # restart server
                 restart_server << true << false
               else # fork worker
-                pid = spawn_worker(idx)
-                @worker_write << "#{PIPE_FORK}#{pid}:#{idx}\n" rescue nil
+                idx, token = line.split(':').map(&:to_i)
+                pid = spawn_worker(idx, token)
+                @worker_write << "#{PIPE_FORK}#{pid}:#{idx}:#{token}\n" rescue nil
               end
             end
           end
@@ -205,9 +206,9 @@ module Puma
           # A retired mold must not read indices meant for its replacement.
           break if retired || stopping
 
-          idx = @fork_pipe.sysread(MOLD_FORK_BYTES).unpack1(MOLD_FORK_FORMAT)
-          pid = spawn_worker(idx)
-          @worker_write << "#{PIPE_FORK}#{pid}:#{idx}\n"
+          idx, token = @fork_pipe.sysread(MOLD_FORK_BYTES).unpack(MOLD_FORK_FORMAT)
+          pid = spawn_worker(idx, token)
+          @worker_write << "#{PIPE_FORK}#{pid}:#{idx}:#{token}\n"
         rescue EOFError
           break
         end
@@ -229,7 +230,7 @@ module Puma
         end
       end
 
-      def spawn_worker(idx)
+      def spawn_worker(idx, token = nil)
         @config.run_hooks(:before_worker_fork, idx, @log_writer, @hook_data)
 
         pipes = { check_pipe: @check_pipe, worker_write: @worker_write }

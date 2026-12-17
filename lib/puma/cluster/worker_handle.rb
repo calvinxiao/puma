@@ -31,10 +31,10 @@ module Puma
         @worker_max = Array.new WORKER_MAX_KEYS.length, 0
       end
 
-      attr_reader :index, :pid, :phase, :signal, :last_checkin, :last_status, :started_at, :started_at_monotonic, :process_status
+      attr_reader :index, :pid, :phase, :signal, :last_checkin, :last_status, :started_at, :started_at_monotonic, :process_status, :fork_token
 
       # @version 5.0.0
-      attr_writer :pid, :phase, :process_status
+      attr_writer :pid, :phase, :process_status, :fork_token
 
       def booted?
         @stage == :booted

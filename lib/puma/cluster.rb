@@ -15,8 +15,8 @@ module Puma
   # via the `spawn_workers` method call. Each worker will have it's own
   # instance of a `Puma::Server`.
   class Cluster < Runner
-    MOLD_FORK_FORMAT = "L"
-    MOLD_FORK_BYTES = 4
+    MOLD_FORK_FORMAT = "LL"
+    MOLD_FORK_BYTES = 8
 
     def initialize(launcher)
       super(launcher)
@@ -31,6 +31,7 @@ module Puma
       @retired_molds = []
       @mold_ready = false
       @mold_threshold_index = 0
+      @next_fork_token = 0
     end
 
     # Returns the list of cluster worker handles.
@@ -85,19 +86,24 @@ module Puma
 
       diff.times do
         idx = next_worker_index
+        token = nil
 
         if @options[:fork_worker] && idx != 0
-          @fork_writer << "#{idx}\n"
+          token = @next_fork_token += 1
+          @fork_writer << "#{idx}:#{token}\n"
           pid = nil
         elsif @mold
-          @fork_writer << [idx].pack(MOLD_FORK_FORMAT)
+          token = @next_fork_token += 1
+          @fork_writer << [idx, token].pack(MOLD_FORK_FORMAT)
           pid = nil
         else
           pid = spawn_worker(idx, master)
         end
 
         debug "Spawned worker: #{pid}"
-        @workers.insert(idx, WorkerHandle.new(idx, pid, @phase, @options))
+        handle = WorkerHandle.new(idx, pid, @phase, @options)
+        handle.fork_token = token if token
+        @workers.insert(idx, handle)
       end
 
       if @options[:fork_worker] && all_workers_in_phase?
@@ -511,7 +517,10 @@ module Puma
               pid = result.to_i
               w = (@workers + molds).find { |x| x.pid == pid }
 
-              if !w && (req == PIPE_BOOT || req == PIPE_FORK)
+              if !w && req == PIPE_FORK
+                pid, idx, token = result.split(':').map(&:to_i)
+                w = bind_forked_worker(pid, idx, token)
+              elsif !w && req == PIPE_BOOT
                 pid, idx = result.split(':').map(&:to_i)
                 w = worker_at idx
                 if w && w.pid.nil?
@@ -645,6 +654,20 @@ module Puma
       @workers.reject! { |w| w.pid.nil? }
       while @fork_pipe.read_nonblock(4096, exception: false).is_a?(String)
       end
+    end
+
+    def bind_forked_worker(pid, idx, token)
+      w = worker_at idx
+      if w && w.pid.nil? && w.fork_token == token
+        w.pid = pid
+        return w
+      end
+
+      begin
+        Process.kill "KILL", pid
+      rescue Errno::ESRCH
+      end
+      nil
     end
 
     # Returns the process status once the process has exited, true if it has
