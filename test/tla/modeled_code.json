@@ -29,7 +29,7 @@
         "WaitForWork",
         "RequestFinishes"
       ],
-      "sha256": "4e6ea590eee4f929"
+      "sha256": "f35a4dcd2d1e6c5c"
     },
     {
       "file": "lib/puma/thread_pool.rb",

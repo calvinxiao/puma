@@ -265,6 +265,9 @@ module Puma
       @processors << processor
 
       processor
+    rescue Exception
+      @spawned -= 1
+      raise
     end
 
     private :spawn_thread
