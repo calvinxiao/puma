@@ -484,7 +484,7 @@ module Puma
 
         while @status == :run
           begin
-            if @options[:idle_timeout] && all_workers_idle_timed_out?
+            if @options[:idle_timeout] && all_workers_idle_timed_out? && !read.wait_readable(0)
               log "- All workers reached idle timeout"
               break
             end
