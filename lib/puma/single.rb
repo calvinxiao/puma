@@ -20,18 +20,22 @@ module Puma
     end
 
     def restart
+      @boot_action ||= :restart
       @server&.begin_restart
     end
 
     def stop
+      @boot_action ||= :stop
       @server&.stop false
     end
 
     def halt
+      @boot_action ||= :halt
       @server&.halt
     end
 
     def stop_blocked
+      @boot_action ||= :stop
       log "- Gracefully stopping, waiting for requests to finish"
       @control&.stop true
       @server&.stop true
@@ -41,14 +45,18 @@ module Puma
       output_header "single"
 
       load_and_bind
+      return if @boot_action
 
       Plugins.fire_background
 
       @launcher.write_state
 
       start_control
+      return if @boot_action
 
       @server = start_server
+      return if @boot_action
+
       server_thread = @server.run
 
       log "Use Ctrl-C to stop"
