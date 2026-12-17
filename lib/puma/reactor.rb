@@ -62,9 +62,13 @@ module Puma
     # Returns false if the reactor is already shut down.
     def add(client)
       @input << client
-      @selector.wakeup
+      begin
+        @selector.wakeup
+      rescue IOError
+        # The reactor is shutting down and will drain the queue before exiting.
+      end
       true
-    rescue ClosedQueueError, IOError # Ignore if selector is already closed
+    rescue ClosedQueueError
       false
     end
 
