@@ -812,13 +812,12 @@ module Puma
       stats = @thread_pool&.stats || {}
       stats[:max_threads]    = @max_threads
       stats[:requests_count] = @requests_count
-      stats[:reactor_max] = @reactor.reactor_max if @reactor
-      reset_max
+      stats[:reactor_max] = @reactor.take_reactor_max if @reactor
       stats
     end
 
     def reset_max
-      @reactor.reactor_max = 0 if @reactor
+      @reactor&.take_reactor_max
       @thread_pool&.reset_max
     end
 

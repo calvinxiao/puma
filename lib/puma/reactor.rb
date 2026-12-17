@@ -43,6 +43,15 @@ module Puma
       @block = block
       @reactor_size = 0
       @reactor_max = 0
+      @reactor_max_mutex = Mutex.new
+    end
+
+    def take_reactor_max
+      @reactor_max_mutex.synchronize do
+        max = @reactor_max
+        @reactor_max = 0
+        max
+      end
     end
 
     # Run the internal select loop, using a background thread by default.
@@ -161,7 +170,9 @@ module Puma
     def register(client)
       @selector.register(client.to_io, interests(client)).value = client
       @reactor_size += 1
-      @reactor_max = @reactor_size if @reactor_max < @reactor_size
+      @reactor_max_mutex.synchronize do
+        @reactor_max = @reactor_size if @reactor_max < @reactor_size
+      end
       t_at = client.timeout_at
       if @timeouts.empty? || t_at >= @last_timeout_at
         @earliest = client if @timeouts.empty?
