@@ -315,9 +315,6 @@ module Puma
 
     # @version 5.0.0
     def fork_worker!
-      if (worker = worker_at 0)
-        worker.phase = @phase + 1
-      end
       phased_restart(true)
     end
 
@@ -490,10 +487,15 @@ module Puma
             end
 
             if @pending_phased_restart && prepare_phased_restart
-              start_phased_restart(@pending_phased_restart == :refork)
-
-              in_phased_restart = @pending_phased_restart
+              pending_restart = @pending_phased_restart
               @pending_phased_restart = false
+              if pending_restart == :refork && @options[:fork_worker]
+                if (worker = worker_at 0)
+                  worker.phase = @phase + 1
+                end
+              end
+              start_phased_restart(pending_restart == :refork)
+              in_phased_restart = pending_restart
             end
 
             check_workers(in_phased_restart == :refork)
