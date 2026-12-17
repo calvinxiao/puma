@@ -265,6 +265,7 @@ module Puma
 
       @status = :run
       @shutdown_body_deadline = nil
+      @queue_requests = @options[:queue_requests]
 
       @thread_pool = ThreadPool.new(thread_name, options, server: self) do |processor, client|
         process_client(processor, client)
