@@ -603,7 +603,7 @@ module Puma
       # then it's responsible for reaping orphaned processes, so we must reap
       # all our dead children, regardless of whether they are workers we spawned
       # or some reattached processes.
-      reaped_children = {}
+      reaped_children = (@reaped_children ||= {})
       loop do
         begin
           pid, status = Process.wait2(-1, Process::WNOHANG)
@@ -639,6 +639,7 @@ module Puma
       reaped_children.each do |pid, status|
         log "! reaped unknown child process pid=#{pid} status=#{status}"
       end
+      @reaped_children = nil if @reaped_children.equal?(reaped_children)
     end
 
     def clear_pending_workers
